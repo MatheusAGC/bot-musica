@@ -1,0 +1,10 @@
+# Dependências
+node_modules/
+
+# Variáveis de ambiente (NUNCA subir o token)
+.env
+
+# Logs e scripts locais
+*.log
+*.bat
+.DS_Store
