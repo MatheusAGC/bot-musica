@@ -10,6 +10,7 @@ const {
 const { spawn, execFile } = require('child_process');
 
 const PREFIX = '!';
+const YTDLP_COOKIES = ['--cookies', 'cookies.txt'];
 const queues = new Map();
 
 const client = new Client({
@@ -25,9 +26,9 @@ const client = new Client({
 function resolveTracks(query) {
   return new Promise((resolve, reject) => {
     const input = query.startsWith('http') ? query : `ytsearch1:${query}`;
-    execFile(
-      'yt-dlp',
-      ['--flat-playlist', '-J', '--no-warnings', input],
+execFile(
+  'yt-dlp',
+  [...YTDLP_COOKIES, '--flat-playlist', '-J', '--no-warnings', input],
       { maxBuffer: 10 * 1024 * 1024 },
       (err, stdout) => {
         if (err) return reject(err);
@@ -86,28 +87,31 @@ function playNext(guildId) {
 
   // Faz streaming do áudio direto da memória sem baixar arquivos para o disco
   const ytdlp = spawn('yt-dlp', [
-    '-f', 'bestaudio',
-    '-o', '-',
-    '--quiet',
-    '--no-warnings',
-    song.url,
-  ]);
+  ...YTDLP_COOKIES,
+  '-f', 'bestaudio/best',
+  '-o', '-',
+  '--no-warnings',
+  song.url,
+]);
+      const ffmpeg = spawn('ffmpeg', [
+        '-i', 'pipe:0',
+        '-f', 's16le',
+        '-ar', '48000',
+        '-ac', '2',
+        '-loglevel', 'error',
+        'pipe:1',
+      ]);
 
-  const ffmpeg = spawn('ffmpeg', [
-    '-i', 'pipe:0',
-    '-f', 's16le',
-    '-ar', '48000',
-    '-ac', '2',
-    '-loglevel', 'error',
-    'pipe:1',
-  ]);
+      ytdlp.stdout.pipe(ffmpeg.stdin);
 
-  ytdlp.stdout.pipe(ffmpeg.stdin);
+      // Exibe no terminal o erro real se o áudio falhar
+      ytdlp.stderr.on('data', (data) => console.error(`[yt-dlp]: ${data}`));
+      ffmpeg.stderr.on('data', (data) => console.error(`[ffmpeg]: ${data}`));
 
-  // Evita crash por erro EPIPE ao pular ou parar a música
-  ffmpeg.stdin.on('error', () => {});
-  ytdlp.on('error', (err) => console.error('Erro no yt-dlp:', err));
-  ffmpeg.on('error', (err) => console.error('Erro no ffmpeg:', err));
+      // Evita crash por erro EPIPE ao pular ou parar a música
+      ffmpeg.stdin.on('error', () => {});
+      ytdlp.on('error', (err) => console.error('Erro no yt-dlp:', err));
+      ffmpeg.on('error', (err) => console.error('Erro no ffmpeg:', err));
 
   queue.ytdlp = ytdlp;
   queue.ffmpeg = ffmpeg;

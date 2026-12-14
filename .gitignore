@@ -8,3 +8,4 @@ node_modules/
 *.log
 *.bat
 .DS_Store
+cookies.txt
